@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caregiver Shift-Coverage — Multi-Agent Demo</title>
+<meta name="description" content="A four-agent system that finds rested, qualified cover when a caregiver calls out, and explains every decision.">
+<style>
+  :root{
+    --ink:#1c2b33; --muted:#5b6b73; --line:#d9e2e6; --bg:#f4f7f8;
+    --card:#ffffff; --teal:#0f6b6e; --teal-dark:#0a4f52; --teal-soft:#e6f2f2;
+    --green:#166534; --green-bg:#e8f5ec; --amber:#92400e; --amber-bg:#fdf3e3;
+    --red:#991b1b; --red-bg:#fdecec; --blue:#1e4f7a; --blue-bg:#e9f1f8;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.55;font-size:16px}
+  .wrap{max-width:1060px;margin:0 auto;padding:0 20px 64px}
+  header{background:linear-gradient(160deg,#0a4f52,#0f6b6e 65%,#12808a);color:#fff}
+  .head-inner{max-width:1060px;margin:0 auto;padding:44px 20px 38px}
+  .eyebrow{text-transform:uppercase;letter-spacing:.14em;font-size:12px;font-weight:700;opacity:.85;margin:0 0 10px}
+  h1{margin:0 0 12px;font-size:clamp(28px,4.5vw,40px);line-height:1.15;letter-spacing:-.01em}
+  .lede{margin:0;max-width:680px;font-size:17px;opacity:.95}
+  .rule{margin-top:20px;display:inline-block;background:rgba(255,255,255,.14);
+    border:1px solid rgba(255,255,255,.35);border-radius:10px;padding:10px 14px;font-size:15px}
+  .rule strong{font-weight:700}
+  section{margin-top:34px}
+  h2{font-size:21px;margin:0 0 6px;letter-spacing:-.01em}
+  .sub{color:var(--muted);margin:0 0 18px;max-width:720px}
+  .agents{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .agent{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+  .agent .step{width:30px;height:30px;border-radius:50%;background:var(--teal);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;margin-bottom:12px}
+  .agent h3{margin:0 0 6px;font-size:16px}
+  .agent p{margin:0;color:var(--muted);font-size:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+  .demos{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  button{font:inherit;cursor:pointer}
+  .demo-btn{text-align:left;background:var(--card);border:1.5px solid var(--line);
+    border-radius:var(--radius);padding:18px;transition:border-color .15s,box-shadow .15s;width:100%}
+  .demo-btn:hover,.demo-btn:focus-visible{border-color:var(--teal);box-shadow:0 4px 14px rgba(15,107,110,.12);outline:none}
+  .demo-btn .n{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--teal)}
+  .demo-btn h3{margin:6px 0 6px;font-size:16.5px}
+  .demo-btn p{margin:0;color:var(--muted);font-size:14px}
+  .demo-btn .go{display:inline-block;margin-top:12px;font-weight:700;color:var(--teal);font-size:14px}
+  /* Results */
+  #results[hidden]{display:none}
+  .outcome{border-radius:var(--radius);padding:20px 22px;border:1.5px solid}
+  .outcome .tag{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 6px}
+  .outcome h3{margin:0 0 6px;font-size:20px}
+  .outcome p{margin:0}
+  .outcome.covered{background:var(--green-bg);border-color:#b7dec2}.outcome.covered .tag{color:var(--green)}
+  .outcome.escalate{background:var(--amber-bg);border-color:#eed9b5}.outcome.escalate .tag{color:var(--amber)}
+  .outcome.urgent{background:var(--red-bg);border-color:#f2c1c1}.outcome.urgent .tag{color:var(--red)}
+  .outcome.clarify{background:var(--blue-bg);border-color:#c3d7ea}.outcome.clarify .tag{color:var(--blue)}
+  .result-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+  .result-grid h3,.log-card h3{margin:0 0 12px;font-size:16px}
+  ol.ranked{margin:0;padding:0;list-style:none;counter-reset:r}
+  ol.ranked li{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line);align-items:flex-start}
+  ol.ranked li:first-child{border-top:none;padding-top:0}
+  .rank-num{flex:0 0 auto;width:26px;height:26px;border-radius:50%;background:var(--teal-soft);
+    color:var(--teal-dark);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .who{font-weight:700}
+  .meta{color:var(--muted);font-size:13.5px}
+  .pill{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px;margin-left:8px;vertical-align:1px}
+  .pill.accept{background:var(--green-bg);color:var(--green)}
+  .pill.decline{background:var(--red-bg);color:var(--red)}
+  .pill.timeout{background:var(--amber-bg);color:var(--amber)}
+  .pill.notasked{background:#eef2f3;color:var(--muted)}
+  ul.excluded{margin:0;padding:0;list-style:none}
+  ul.excluded li{padding:10px 0;border-top:1px solid var(--line)}
+  ul.excluded li:first-child{border-top:none;padding-top:0}
+  .empty{color:var(--muted);margin:0}
+  .log-card{margin-top:14px}
+  .log{background:#10222a;color:#d7e6ea;border-radius:10px;padding:16px 18px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;
+    line-height:1.7;overflow-x:auto}
+  .log .line{white-space:pre-wrap;word-break:break-word}
+  .log .a{font-weight:700}
+  .log .a-system{color:#9fb6bd}.log .a-intake{color:#7dd3d8}
+  .log .a-matching{color:#a7e8b5}.log .a-outreach{color:#fcd9a0}.log .a-escalation{color:#f5b5b5}
+  /* Form */
+  .form-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .span2{grid-column:span 2}
+  label.f{display:block;font-size:13.5px;font-weight:700;margin-bottom:6px}
+  label.f span{display:block;font-weight:400;color:var(--muted);font-size:12.5px;margin-top:2px}
+  input[type=text],input[type=date],input[type=time],input[type=number],select{
+    width:100%;font:inherit;font-size:15px;padding:10px 12px;border:1.5px solid var(--line);
+    border-radius:10px;background:#fff;color:var(--ink)}
+  input:focus,select:focus{outline:2px solid var(--teal);outline-offset:1px;border-color:var(--teal)}
+  fieldset{border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;margin:0}
+  legend{font-size:13.5px;font-weight:700;padding:0 6px}
+  .checks{display:flex;gap:18px;flex-wrap:wrap}
+  .checks label,.radios label{display:flex;gap:8px;align-items:flex-start;font-size:15px;cursor:pointer}
+  .checks input,.radios input{margin-top:4px;width:17px;height:17px;accent-color:var(--teal);flex:0 0 auto}
+  .radios{display:grid;gap:10px}
+  .radios small{display:block;color:var(--muted);font-size:13px}
+  .form-actions{margin-top:20px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .primary{background:var(--teal);color:#fff;border:none;border-radius:10px;
+    padding:13px 26px;font-weight:700;font-size:16px}
+  .primary:hover{background:var(--teal-dark)}
+  .ghost{background:none;border:1.5px solid var(--line);border-radius:10px;padding:12px 20px;font-weight:600;color:var(--ink)}
+  .ghost:hover{border-color:var(--teal)}
+  #customReplies{margin-top:14px;display:none}
+  #customReplies.open{display:block}
+  .reply-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .reply-grid label{font-size:13.5px;font-weight:700;display:block}
+  .reply-grid select{margin-top:5px;padding:8px 10px;font-size:14px}
+  /* Roster */
+  .table-wrap{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;font-size:14.5px;min-width:640px}
+  th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);
+    padding:10px 12px;border-bottom:2px solid var(--line)}
+  td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td .who{font-size:15px}
+  .note{color:var(--muted);font-size:13.5px}
+  footer{margin-top:44px;color:var(--muted);font-size:13.5px;border-top:1px solid var(--line);padding-top:18px}
+  footer a{color:var(--teal)}
+  @media (max-width:860px){
+    .agents{grid-template-columns:1fr 1fr}
+    .demos,.result-grid,.form-grid,.reply-grid{grid-template-columns:1fr}
+    .span2{grid-column:auto}
+    .head-inner{padding:34px 20px 30px}
+  }
+  @media (max-width:480px){ .agents{grid-template-columns:1fr} .card{padding:18px} }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-inner">
+    <p class="eyebrow">Capstone &middot; Care operations</p>
+    <h1>Caregiver Shift-Coverage</h1>
+    <p class="lede">When a caregiver calls out, four agents work the problem together: they check the
+      call-out, rank who's eligible to cover, offer the shift one person at a time, and either
+      confirm cover or escalate to the owner &mdash; with every decision explained.</p>
+    <div class="rule">The owner's rule: <strong>closest person who can cover, but never someone who worked the previous day.</strong></div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <section aria-labelledby="agents-h">
+    <h2 id="agents-h">The four agents</h2>
+    <p class="sub">Each agent has one job. They pass a single shift record down the line and write to one shared decision log.</p>
+    <div class="agents">
+      <div class="agent"><div class="step">1</div><h3>Intake Agent</h3>
+        <p>Validates the call-out and flags urgency. If something's missing or impossible, it asks a clarifying question instead of guessing.</p></div>
+      <div class="agent"><div class="step">2</div><h3>Matching Agent</h3>
+        <p>Applies the hard rules &mdash; rest day, overlap, skills, 40-hour limit &mdash; logs why anyone was skipped, then ranks the rest closest first.</p></div>
+      <div class="agent"><div class="step">3</div><h3>Outreach Agent</h3>
+        <p>Offers the shift one person at a time and stops at the first accept, so a shift is never double-booked.</p></div>
+      <div class="agent"><div class="step">4</div><h3>Escalation Agent</h3>
+        <p>Confirms cover and notifies the client, or escalates to the owner with the options left and the full audit trail.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="demo-h">
+    <h2 id="demo-h">Try a demo scenario</h2>
+    <p class="sub">One tap each. All three use the sample roster below, where Ms Phyll, the primary caregiver, calls out.</p>
+    <div class="demos">
+      <button type="button" class="demo-btn" data-scenario="0">
+        <span class="n">Scenario 1</span><h3>Happy path</h3>
+        <p>Hana lives closest, but she worked yesterday. Watch the rest-day rule pass her over for the closest rested caregiver.</p>
+        <span class="go">Run scenario &rarr;</span></button>
+      <button type="button" class="demo-btn" data-scenario="1">
+        <span class="n">Scenario 2</span><h3>Decline, timeout, then accept</h3>
+        <p>The first choices don't take the shift. Outreach works down the ranked list, one person at a time, until someone accepts.</p>
+        <span class="go">Run scenario &rarr;</span></button>
+      <button type="button" class="demo-btn" data-scenario="2">
+        <span class="n">Scenario 3</span><h3>Urgent escalation</h3>
+        <p>A night shift starting in 1.5 hours and nobody accepts. The system escalates early, with options, instead of going quiet.</p>
+        <span class="go">Run scenario &rarr;</span></button>
+    </div>
+  </section>
+
+  <section id="results" aria-labelledby="results-h" hidden>
+    <h2 id="results-h">Result</h2>
+    <p class="sub" id="result-title"></p>
+    <div id="outcome"></div>
+    <div class="result-grid" id="result-grid">
+      <div class="card"><h3>Ranked ask-first list</h3><div id="ranked"></div></div>
+      <div class="card"><h3>Skipped, and why</h3><div id="excluded"></div></div>
+    </div>
+    <div class="card log-card">
+      <h3>Decision log, agent by agent</h3>
+      <div class="log" id="log" aria-label="Agent decision log"></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="custom-h">
+    <h2 id="custom-h">Enter your own call-out</h2>
+    <p class="sub">The form starts filled in, so Run works right away. Change anything &mdash; try a shift
+      that needs medication reminders, or one starting in an hour &mdash; and see how the agents respond.</p>
+    <form class="card" id="callout-form" novalidate>
+      <div class="form-grid">
+        <div>
+          <label class="f" for="f-out">Who called out?</label>
+          <input type="text" id="f-out" list="roster-names" value="Ms Phyll" autocomplete="off">
+          <datalist id="roster-names"></datalist>
+        </div>
+        <div>
+          <label class="f" for="f-date">Date of the shift</label>
+          <input type="date" id="f-date" value="2026-12-15">
+        </div>
+        <div>
+          <label class="f" for="f-client">Client or site</label>
+          <input type="text" id="f-client" value="Johnson home">
+        </div>
+        <div>
+          <label class="f" for="f-start">Shift starts</label>
+          <input type="time" id="f-start" value="07:00">
+        </div>
+        <div>
+          <label class="f" for="f-end">Shift ends</label>
+          <input type="time" id="f-end" value="15:00">
+        </div>
+        <div>
+          <label class="f" for="f-duration">Duration (hours)</label>
+          <input type="number" id="f-duration" value="8" step="0.5">
+        </div>
+        <div>
+          <label class="f" for="f-until">Hours until it starts<span>Under 2 hours counts as urgent</span></label>
+          <input type="number" id="f-until" value="14" step="0.5">
+        </div>
+        <fieldset class="span2">
+          <legend>Skills the shift requires</legend>
+          <div class="checks">
+            <label><input type="checkbox" name="skill" value="dementia" checked> Dementia care</label>
+            <label><input type="checkbox" name="skill" value="mobility" checked> Mobility / lift</label>
+            <label><input type="checkbox" name="skill" value="meds"> Medication reminders</label>
+          </div>
+        </fieldset>
+      </div>
+
+      <fieldset style="margin-top:16px">
+        <legend>Simulated replies</legend>
+        <p class="note" style="margin:0 0 12px">Replies are simulated on purpose, so the workflow is proven
+          safely before anything messages real staff. Choose how the caregivers respond:</p>
+        <div class="radios">
+          <label><input type="radio" name="reply-mode" value="first" checked>
+            <span><strong>The first person asked accepts</strong><small>The simplest day: the closest rested, qualified caregiver takes the shift.</small></span></label>
+          <label><input type="radio" name="reply-mode" value="mix">
+            <span><strong>A realistic mix</strong><small>The first person declines, the next doesn't reply, and outreach keeps going until someone accepts.</small></span></label>
+          <label><input type="radio" name="reply-mode" value="none">
+            <span><strong>Nobody accepts</strong><small>Everyone declines or times out, so the owner gets an escalation with options.</small></span></label>
+          <label><input type="radio" name="reply-mode" value="custom">
+            <span><strong>I'll set each reply myself</strong><small>Choose accept, decline, or no reply for every caregiver on the roster.</small></span></label>
+        </div>
+        <div id="customReplies"><div class="reply-grid" id="reply-grid"></div></div>
+      </fieldset>
+
+      <div class="form-actions">
+        <button type="submit" class="primary">Run the agents</button>
+        <button type="button" class="ghost" id="reset-btn">Reset the form</button>
+      </div>
+    </form>
+  </section>
+
+  <section aria-labelledby="roster-h">
+    <h2 id="roster-h">The sample roster</h2>
+    <p class="sub">This is who the agents choose from. The cast is designed so every rule gets exercised:
+      someone closest but unrested, someone already scheduled, a missing skill, and an hour limit.</p>
+    <div class="card table-wrap" style="padding:8px 10px">
+      <table>
+        <thead><tr><th>Caregiver</th><th>Skills</th><th>Distance</th><th>Hours this week</th><th>Recent extras</th><th>Situation</th></tr></thead>
+        <tbody id="roster-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <p>Plain Python original with 17 automated tests and a 500-roster rule-compliance sweep:
+      <a href="https://github.com/chikelu/caregiver-shift-coverage">github.com/chikelu/caregiver-shift-coverage</a>.
+      This page runs the same rules in your browser &mdash; no data leaves the page, and the roster holds
+      no client health information, addresses, or identification numbers.</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   Agent logic — a faithful port of shift_coverage.py.
+   Keep this section free of DOM code: the verification script extracts
+   everything between the LOGIC markers and checks it against Python.
+   ===================================================================== */
+/* LOGIC START */
+const WEEKLY_HOUR_LIMIT = 40.0;
+
+function makeLog() {
+  const events = [];
+  return {
+    events,
+    add(agent, message) { events.push({ agent, message }); },
+    render() { return events.map(e => `[${e.agent}] ${e.message}`).join("\n"); }
+  };
+}
+
+function fmtNum(n) { return String(n); }              // Python str()/​:g for these values
+function pyList(items) {                                // Python repr of a list of strings
+  return "[" + items.map(s => `'${s}'`).join(", ") + "]";
+}
+
+const REQUIRED = ["caregiver_out", "date", "start", "end", "duration_hours",
+                  "client", "required_skills", "hours_until_start"];
+
+function intakeAgent(callOff, log) {
+  const missing = REQUIRED.filter(k =>
+    callOff[k] === null || callOff[k] === undefined ||
+    (typeof callOff[k] === "string" && !callOff[k].trim()));
+  if (missing.length) {
+    log.add("Intake Agent", `Missing ${missing.join(", ")} — asking one ` +
+            "clarifying question instead of guessing.");
+    return null;
+  }
+  const fields = {};
+  for (const k of REQUIRED) fields[k] = callOff[k];
+  // Skills may arrive as one string or any collection; normalise them
+  // so matching never compares characters or crashes on a list.
+  let skills = fields.required_skills;
+  if (typeof skills === "string") skills = [skills];
+  try {
+    fields.required_skills = new Set(
+      [...skills].map(s => String(s).trim()).filter(s => s));
+    fields.duration_hours = Number(fields.duration_hours);
+    fields.hours_until_start = Number(fields.hours_until_start);
+    if (Number.isNaN(fields.duration_hours) ||
+        Number.isNaN(fields.hours_until_start)) throw new Error("not a number");
+  } catch (e) {
+    log.add("Intake Agent", "Duration, skills, or time until start " +
+            "couldn't be read — asking one clarifying " +
+            "question instead of guessing.");
+    return null;
+  }
+  if (fields.duration_hours <= 0 || fields.hours_until_start < 0) {
+    log.add("Intake Agent", "Shift duration must be positive and the " +
+            "shift can't start in the past — asking one " +
+            "clarifying question instead of guessing.");
+    return null;
+  }
+  const shift = fields;
+  const urgency = shift.hours_until_start < 2 ? "URGENT (<2h)" : "normal";
+  log.add("Intake Agent", `${shift.caregiver_out} out ${shift.date} ` +
+          `${shift.start}-${shift.end} at ${shift.client}; ` +
+          `needs ${pyList([...shift.required_skills].sort())}; ${urgency}.`);
+  return shift;
+}
+
+function exclusionReason(shift, person) {
+  // Owner's rule: the cover must be rested — nobody who worked the
+  // previous day, however close they live.
+  if (person.worked_previous_day) return "worked the previous day (rest-day rule)";
+  if (person.scheduled_during_shift) return "already scheduled at that time";
+  const missing = [...shift.required_skills].filter(s => !person.skills.has(s)).sort();
+  if (missing.length) return `missing skill(s): ${missing.join(", ")}`;
+  if (person.weekly_hours + shift.duration_hours > WEEKLY_HOUR_LIMIT)
+    return `would exceed ${WEEKLY_HOUR_LIMIT.toFixed(0)}h weekly limit ` +
+           `(${fmtNum(person.weekly_hours)}h + ${fmtNum(shift.duration_hours)}h)`;
+  return null;
+}
+
+function matchingAgent(shift, roster, log) {
+  const candidates = [], exclusions = [], seen = new Set();
+  for (const person of roster) {
+    if (person.name === shift.caregiver_out) continue;
+    if (seen.has(person.name)) {
+      // A duplicated roster row must never mean two offers.
+      log.add("Matching Agent", `Skipped duplicate roster entry for ${person.name}.`);
+      continue;
+    }
+    seen.add(person.name);
+    const reason = exclusionReason(shift, person);
+    if (reason) {
+      log.add("Matching Agent", `Excluded ${person.name}: ${reason}.`);
+      exclusions.push({ name: person.name, reason });
+    } else {
+      candidates.push(person);
+    }
+  }
+  candidates.sort((a, b) => a.distance_miles - b.distance_miles ||
+                            a.recent_extra_shifts - b.recent_extra_shifts);
+  candidates.forEach((person, i) => {
+    log.add("Matching Agent", `#${i + 1} ${person.name} — ` +
+            `${fmtNum(person.distance_miles)} mi, ` +
+            `${fmtNum(person.weekly_hours)}h this week, ` +
+            `${person.recent_extra_shifts} recent extras.`);
+  });
+  return { candidates, exclusions };
+}
+
+function outreachAgent(shift, candidates, replies, log) {
+  const attempts = [];
+  for (const person of candidates) {
+    log.add("Outreach Agent", `Offering shift to ${person.name}...`);
+    let reply = String(replies[person.name] !== undefined ? replies[person.name] : "timeout")
+      .trim().toLowerCase();
+    if (!["accept", "decline", "timeout"].includes(reply)) {
+      // Anything unclear is not consent to work the shift.
+      log.add("Outreach Agent",
+              `${person.name}: unrecognized reply '${reply}' — ` +
+              "treating it as a timeout.");
+      reply = "timeout";
+    } else {
+      log.add("Outreach Agent", `${person.name}: ${reply}.`);
+    }
+    attempts.push({ name: person.name, reply });
+    if (reply === "accept") return { covering: person, attempts }; // never double-book
+  }
+  return { covering: null, attempts };
+}
+
+function escalationAgent(shift, covering, tried, log) {
+  let outcome;
+  if (covering !== null) {
+    outcome = `COVERED: ${covering.name} takes ${shift.date} ` +
+              `${shift.start}-${shift.end} at ${shift.client}. ` +
+              "Client notified.";
+  } else {
+    const urgent = shift.hours_until_start < 2
+      ? " URGENT — shift starts in under 2 hours." : "";
+    outcome = `ESCALATE to owner:${urgent} nobody accepted ` +
+              `(tried: ${tried.join(", ") || "no eligible candidates"}). ` +
+              "Options: split the shift, offer overtime, owner covers.";
+  }
+  log.add("Escalation Agent", outcome);
+  return outcome;
+}
+
+/* replies may be a name->reply map, or a function of the ranked
+   candidates (the page's reply presets need to know who's eligible). */
+function runScenario(title, callOff, roster, replies) {
+  const log = makeLog();
+  log.add("System", `=== ${title} ===`);
+  const shift = intakeAgent(callOff, log);
+  if (shift === null) {
+    return { title, shift: null, candidates: [], exclusions: [],
+             attempts: [], covering: null, outcome: null, log };
+  }
+  const { candidates, exclusions } = matchingAgent(shift, roster, log);
+  const replyMap = typeof replies === "function" ? replies(candidates) : replies;
+  const { covering, attempts } = outreachAgent(shift, candidates, replyMap, log);
+  const outcome = escalationAgent(shift, covering, candidates.map(c => c.name), log);
+  return { title, shift, candidates, exclusions, attempts, covering, outcome, log };
+}
+
+function caregiver(name, skills, distance, hours, extras, flags) {
+  return Object.assign({
+    name, skills: new Set(skills), distance_miles: distance,
+    weekly_hours: hours, recent_extra_shifts: extras || 0,
+    scheduled_during_shift: false, worked_previous_day: false
+  }, flags || {});
+}
+
+function sampleRoster() {
+  return [
+    caregiver("Ms Phyll", ["dementia", "mobility"], 4, 24),
+    caregiver("Hana", ["dementia", "mobility"], 1.5, 16, 0, { worked_previous_day: true }),
+    caregiver("Ada", ["dementia", "mobility", "meds"], 3, 20, 1),
+    caregiver("Ben", ["dementia", "mobility"], 2, 16, 0, { scheduled_during_shift: true }),
+    caregiver("Cleo", ["mobility"], 5, 18, 0),
+    caregiver("Dan", ["dementia", "mobility"], 6, 36, 2),
+    caregiver("Eve", ["dementia", "mobility", "meds"], 7, 22, 0),
+    caregiver("Femi", ["dementia", "mobility"], 9, 24, 3),
+    caregiver("Grace", ["dementia", "mobility"], 11, 12, 0)
+  ];
+}
+
+const BASE_CALL_OFF = {
+  caregiver_out: "Ms Phyll", date: "2026-12-15", start: "07:00", end: "15:00",
+  duration_hours: 8, client: "Johnson home",
+  required_skills: new Set(["dementia", "mobility"]), hours_until_start: 14
+};
+
+const DEMOS = [
+  { title: "1. Happy path", callOff: BASE_CALL_OFF,
+    replies: { "Ada": "accept" } },
+  { title: "2. Decline + timeout, then accept", callOff: BASE_CALL_OFF,
+    replies: { "Ada": "decline", "Eve": "timeout", "Femi": "decline", "Grace": "accept" } },
+  { title: "3. Escalation (urgent, nobody accepts)",
+    callOff: Object.assign({}, BASE_CALL_OFF,
+      { start: "23:00", end: "07:00", hours_until_start: 1.5 }),
+    replies: { "Ada": "decline", "Eve": "decline", "Femi": "timeout", "Grace": "timeout" } }
+];
+/* LOGIC END */
+
+/* ================= Page wiring (DOM only below this line) ================= */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g,
+  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const SKILL_LABELS = { dementia: "Dementia care", mobility: "Mobility / lift", meds: "Medication reminders" };
+
+function situation(p) {
+  if (p.worked_previous_day) return "Worked yesterday";
+  if (p.scheduled_during_shift) return "Already scheduled then";
+  if (p.name === "Ms Phyll") return "Primary caregiver";
+  return "Available";
+}
+
+function renderRoster() {
+  const roster = sampleRoster();
+  $("roster-body").innerHTML = roster.map(p => `<tr>
+    <td><span class="who">${esc(p.name)}</span></td>
+    <td>${[...p.skills].map(s => esc(SKILL_LABELS[s] || s)).join(", ")}</td>
+    <td>${p.distance_miles} mi</td><td>${p.weekly_hours}h</td>
+    <td>${p.recent_extra_shifts}</td><td>${esc(situation(p))}</td></tr>`).join("");
+  $("roster-names").innerHTML = roster.map(p => `<option value="${esc(p.name)}">`).join("");
+  $("reply-grid").innerHTML = roster.map(p => `
+    <label>${esc(p.name)}
+      <select data-reply-for="${esc(p.name)}">
+        <option value="accept"${p.name === "Ada" ? " selected" : ""}>Accepts</option>
+        <option value="decline">Declines</option>
+        <option value="timeout"${p.name !== "Ada" ? " selected" : ""}>No reply</option>
+      </select></label>`).join("");
+}
+
+const REPLY_PILL = { accept: ["accept", "Accepted"], decline: ["decline", "Declined"],
+                     timeout: ["timeout", "No reply"] };
+
+function showResult(r, scroll) {
+  $("results").hidden = false;
+  $("result-title").textContent = r.title;
+
+  if (!r.shift) {
+    const last = r.log.events[r.log.events.length - 1];
+    $("outcome").innerHTML = `<div class="outcome clarify">
+      <p class="tag">One question first</p>
+      <h3>The Intake Agent needs a little more information</h3>
+      <p>${esc(last.message)} It won't guess at a caregiver's shift, so nothing was ranked or offered.</p></div>`;
+    $("result-grid").style.display = "none";
+  } else {
+    $("result-grid").style.display = "";
+    const urgent = r.shift.hours_until_start < 2;
+    if (r.covering) {
+      $("outcome").innerHTML = `<div class="outcome covered">
+        <p class="tag">Covered${urgent ? " · urgent shift" : ""}</p>
+        <h3>${esc(r.covering.name)} takes the shift</h3>
+        <p>${esc(r.shift.date)}, ${esc(r.shift.start)}&ndash;${esc(r.shift.end)} at ${esc(r.shift.client)}.
+        The client has been notified, and outreach stopped at the first accept so nobody else was promised the shift.</p></div>`;
+    } else {
+      const tried = r.candidates.map(c => c.name).join(", ");
+      $("outcome").innerHTML = `<div class="outcome ${urgent ? "urgent" : "escalate"}">
+        <p class="tag">${urgent ? "Urgent — escalate to owner" : "Escalate to owner"}</p>
+        <h3>Nobody accepted${urgent ? ", and the shift starts in under 2 hours" : ""}</h3>
+        <p>${tried ? `The agents tried ${esc(tried)} in order.` : "No one on the roster was eligible for this shift."}
+        The owner's options: split the shift, offer overtime, or cover it personally. The full decision log is below.</p></div>`;
+    }
+
+    const replyOf = {};
+    r.attempts.forEach(a => replyOf[a.name] = a.reply);
+    $("ranked").innerHTML = r.candidates.length
+      ? `<ol class="ranked">${r.candidates.map((p, i) => {
+          const pill = replyOf[p.name]
+            ? `<span class="pill ${REPLY_PILL[replyOf[p.name]][0]}">${REPLY_PILL[replyOf[p.name]][1]}</span>`
+            : `<span class="pill notasked">Not asked</span>`;
+          return `<li><span class="rank-num">${i + 1}</span><div>
+            <span class="who">${esc(p.name)}</span>${pill}
+            <div class="meta">${p.distance_miles} mi away &middot; ${p.weekly_hours}h this week &middot;
+            ${p.recent_extra_shifts} recent extra shift${p.recent_extra_shifts === 1 ? "" : "s"} &middot;
+            ${[...p.skills].map(s => esc(SKILL_LABELS[s] || s)).join(", ")}</div></div></li>`;
+        }).join("")}</ol>`
+      : `<p class="empty">No one was eligible. Every reason is listed beside this panel.</p>`;
+
+    $("excluded").innerHTML = r.exclusions.length
+      ? `<ul class="excluded">${r.exclusions.map(e =>
+          `<li><span class="who">${esc(e.name)}</span>
+           <div class="meta">${esc(e.reason[0].toUpperCase() + e.reason.slice(1))}</div></li>`).join("")}</ul>`
+      : `<p class="empty">Nobody was skipped — everyone else on the roster was eligible.</p>`;
+  }
+
+  $("log").innerHTML = r.log.events.map(e =>
+    `<div class="line"><span class="a a-${e.agent.split(" ")[0].toLowerCase()}">[${esc(e.agent)}]</span> ${esc(e.message)}</div>`
+  ).join("");
+  if (scroll !== false)
+    $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function presetReplies(mode) {
+  return candidates => {
+    const map = {};
+    candidates.forEach((c, i) => {
+      if (mode === "first") map[c.name] = i === 0 ? "accept" : "timeout";
+      else if (mode === "none") map[c.name] = i % 2 === 0 ? "decline" : "timeout";
+      else if (mode === "mix") {
+        // Decline, no reply, decline... until the last eligible person,
+        // who accepts — unless there's only one, who accepts right away.
+        map[c.name] = i === candidates.length - 1 ? "accept"
+                    : (i % 2 === 0 ? "decline" : "timeout");
+      }
+    });
+    return map;
+  };
+}
+
+document.querySelectorAll(".demo-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const d = DEMOS[Number(btn.dataset.scenario)];
+    showResult(runScenario(d.title, d.callOff, sampleRoster(), d.replies));
+  });
+});
+
+document.querySelectorAll('input[name="reply-mode"]').forEach(radio => {
+  radio.addEventListener("change", () => {
+    $("customReplies").classList.toggle("open",
+      document.querySelector('input[name="reply-mode"]:checked').value === "custom");
+  });
+});
+
+$("callout-form").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const num = id => $(id).value === "" ? null : Number($(id).value);
+  const callOff = {
+    caregiver_out: $("f-out").value.trim(),
+    date: $("f-date").value,
+    start: $("f-start").value,
+    end: $("f-end").value,
+    duration_hours: num("f-duration"),
+    client: $("f-client").value.trim(),
+    required_skills: new Set([...document.querySelectorAll('input[name="skill"]:checked')]
+      .map(c => c.value)),
+    hours_until_start: num("f-until")
+  };
+  const mode = document.querySelector('input[name="reply-mode"]:checked').value;
+  let replies;
+  if (mode === "custom") {
+    replies = {};
+    document.querySelectorAll("[data-reply-for]").forEach(s =>
+      replies[s.dataset.replyFor] = s.value);
+  } else {
+    replies = presetReplies(mode);
+  }
+  showResult(runScenario("Your call-out", callOff, sampleRoster(), replies));
+});
+
+$("reset-btn").addEventListener("click", () => {
+  $("callout-form").reset();
+  $("customReplies").classList.remove("open");
+  renderRoster();
+});
+
+renderRoster();
+/* Open with the happy path already run, so a visitor sees the agents'
+   work before touching anything. No scrolling on first load. */
+(function () {
+  const d = DEMOS[0];
+  const r = runScenario(d.title, d.callOff, sampleRoster(), d.replies);
+  showResult(r, false);
+})();
+</script>
+</body>
+</html>
