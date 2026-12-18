@@ -1,0 +1,60 @@
+=== Caregiver Shift-Coverage: multi-agent live demo ===
+The four agents:
+  1. Intake Agent     — validates the call-off, flags urgency
+  2. Matching Agent   — excludes ineligible caregivers, ranks the rest
+  3. Outreach Agent   — offers the shift one person at a time
+  4. Escalation Agent — confirms cover, or escalates to the owner
+
+[System] === 1. Happy path ===
+[Intake Agent] Ms Phyll out 2026-12-15 07:00-15:00 at Johnson home; needs ['dementia', 'mobility']; normal.
+[Matching Agent] Excluded Hana: worked the previous day (rest-day rule).
+[Matching Agent] Excluded Ben: already scheduled at that time.
+[Matching Agent] Excluded Cleo: missing skill(s): dementia.
+[Matching Agent] Excluded Dan: would exceed 40h weekly limit (36h + 8h).
+[Matching Agent] #1 Ada — 3 mi, 20h this week, 1 recent extras.
+[Matching Agent] #2 Eve — 7 mi, 22h this week, 0 recent extras.
+[Matching Agent] #3 Femi — 9 mi, 24h this week, 3 recent extras.
+[Matching Agent] #4 Grace — 11 mi, 12h this week, 0 recent extras.
+[Outreach Agent] Offering shift to Ada...
+[Outreach Agent] Ada: accept.
+[Escalation Agent] COVERED: Ada takes 2026-12-15 07:00-15:00 at Johnson home. Client notified.
+
+[System] === 2. Decline + timeout, then accept ===
+[Intake Agent] Ms Phyll out 2026-12-15 07:00-15:00 at Johnson home; needs ['dementia', 'mobility']; normal.
+[Matching Agent] Excluded Hana: worked the previous day (rest-day rule).
+[Matching Agent] Excluded Ben: already scheduled at that time.
+[Matching Agent] Excluded Cleo: missing skill(s): dementia.
+[Matching Agent] Excluded Dan: would exceed 40h weekly limit (36h + 8h).
+[Matching Agent] #1 Ada — 3 mi, 20h this week, 1 recent extras.
+[Matching Agent] #2 Eve — 7 mi, 22h this week, 0 recent extras.
+[Matching Agent] #3 Femi — 9 mi, 24h this week, 3 recent extras.
+[Matching Agent] #4 Grace — 11 mi, 12h this week, 0 recent extras.
+[Outreach Agent] Offering shift to Ada...
+[Outreach Agent] Ada: decline.
+[Outreach Agent] Offering shift to Eve...
+[Outreach Agent] Eve: timeout.
+[Outreach Agent] Offering shift to Femi...
+[Outreach Agent] Femi: decline.
+[Outreach Agent] Offering shift to Grace...
+[Outreach Agent] Grace: accept.
+[Escalation Agent] COVERED: Grace takes 2026-12-15 07:00-15:00 at Johnson home. Client notified.
+
+[System] === 3. Escalation (urgent, nobody accepts) ===
+[Intake Agent] Ms Phyll out 2026-12-15 23:00-07:00 at Johnson home; needs ['dementia', 'mobility']; URGENT (<2h).
+[Matching Agent] Excluded Hana: worked the previous day (rest-day rule).
+[Matching Agent] Excluded Ben: already scheduled at that time.
+[Matching Agent] Excluded Cleo: missing skill(s): dementia.
+[Matching Agent] Excluded Dan: would exceed 40h weekly limit (36h + 8h).
+[Matching Agent] #1 Ada — 3 mi, 20h this week, 1 recent extras.
+[Matching Agent] #2 Eve — 7 mi, 22h this week, 0 recent extras.
+[Matching Agent] #3 Femi — 9 mi, 24h this week, 3 recent extras.
+[Matching Agent] #4 Grace — 11 mi, 12h this week, 0 recent extras.
+[Outreach Agent] Offering shift to Ada...
+[Outreach Agent] Ada: decline.
+[Outreach Agent] Offering shift to Eve...
+[Outreach Agent] Eve: decline.
+[Outreach Agent] Offering shift to Femi...
+[Outreach Agent] Femi: timeout.
+[Outreach Agent] Offering shift to Grace...
+[Outreach Agent] Grace: timeout.
+[Escalation Agent] ESCALATE to owner: URGENT — shift starts in under 2 hours. nobody accepted (tried: Ada, Eve, Femi, Grace). Options: split the shift, offer overtime, owner covers.
