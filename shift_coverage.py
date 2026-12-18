@@ -1,16 +1,13 @@
-"""Caregiver shift-coverage multi-agent scaffold (plain Python, no dependencies).
+"""Caregiver shift-coverage multi-agent system (plain Python, no dependencies).
 
 Four agents pass one shared Shift record and append to one event log:
-  Intake -> Matching -> Outreach -> Escalation/Confirmation
+  Intake -> Matching -> Outreach -> Escalation
 
-This is a starting scaffold to build on and personalise, not a finished
-submission: replace the fictional roster, tune the ranking weights, and
-port the agent classes to LangGraph/CrewAI/AutoGen if your course requires
-a framework (each class maps to one node/agent).
+Outreach replies are simulated, so the workflow is proven safely before
+anything is connected to real staff, messaging APIs, or a live schedule.
 
 Run the three demo scenarios:  python3 shift_coverage.py
-Run the checks:                python3 -m pytest test_shift_coverage.py
-                               (or: python3 test_shift_coverage.py)
+Run the checks:                python3 test_shift_coverage.py
 """
 from dataclasses import dataclass, field
 
@@ -56,12 +53,36 @@ class IntakeAgent:
                 "client", "required_skills", "hours_until_start")
 
     def run(self, call_off: dict, log: EventLog):
-        missing = [k for k in self.REQUIRED if call_off.get(k) in (None, "")]
+        missing = [k for k in self.REQUIRED
+                   if call_off.get(k) is None
+                   or (isinstance(call_off.get(k), str)
+                       and not call_off[k].strip())]
         if missing:
             log.add("Intake Agent", f"Missing {', '.join(missing)} — asking one "
                               "clarifying question instead of guessing.")
             return None
-        shift = Shift(**{k: call_off[k] for k in self.REQUIRED})
+        fields = {k: call_off[k] for k in self.REQUIRED}
+        # Skills may arrive as one string or any collection; normalise them
+        # so matching never compares characters or crashes on a list.
+        skills = fields["required_skills"]
+        if isinstance(skills, str):
+            skills = [skills]
+        try:
+            fields["required_skills"] = {str(s).strip() for s in skills
+                                         if str(s).strip()}
+            fields["duration_hours"] = float(fields["duration_hours"])
+            fields["hours_until_start"] = float(fields["hours_until_start"])
+        except (TypeError, ValueError):
+            log.add("Intake Agent", "Duration, skills, or time until start "
+                              "couldn't be read — asking one clarifying "
+                              "question instead of guessing.")
+            return None
+        if fields["duration_hours"] <= 0 or fields["hours_until_start"] < 0:
+            log.add("Intake Agent", "Shift duration must be positive and the "
+                              "shift can't start in the past — asking one "
+                              "clarifying question instead of guessing.")
+            return None
+        shift = Shift(**fields)
         urgency = "URGENT (<2h)" if shift.hours_until_start < 2 else "normal"
         log.add("Intake Agent", f"{shift.caregiver_out} out {shift.date} "
                           f"{shift.start}-{shift.end} at {shift.client}; "
@@ -76,9 +97,16 @@ class MatchingAgent:
 
     def run(self, shift: Shift, roster: list, log: EventLog) -> list:
         candidates = []
+        seen = set()
         for person in roster:
             if person.name == shift.caregiver_out:
                 continue
+            if person.name in seen:
+                # A duplicated roster row must never mean two offers.
+                log.add("Matching Agent",
+                        f"Skipped duplicate roster entry for {person.name}.")
+                continue
+            seen.add(person.name)
             reason = self._exclusion(shift, person)
             if reason:
                 log.add("Matching Agent", f"Excluded {person.name}: {reason}.")
@@ -104,7 +132,7 @@ class MatchingAgent:
             return f"missing skill(s): {', '.join(sorted(missing))}"
         if person.weekly_hours + shift.duration_hours > self.WEEKLY_HOUR_LIMIT:
             return (f"would exceed {self.WEEKLY_HOUR_LIMIT:.0f}h weekly limit "
-                    f"({person.weekly_hours}h + {shift.duration_hours}h)")
+                    f"({person.weekly_hours:g}h + {shift.duration_hours:g}h)")
         return None
 
 
@@ -118,8 +146,15 @@ class OutreachAgent:
     def run(self, shift: Shift, candidates: list, replies: dict, log: EventLog):
         for person in candidates:
             log.add("Outreach Agent", f"Offering shift to {person.name}...")
-            reply = replies.get(person.name, "timeout")
-            log.add("Outreach Agent", f"{person.name}: {reply}.")
+            reply = str(replies.get(person.name, "timeout")).strip().lower()
+            if reply not in ("accept", "decline", "timeout"):
+                # Anything unclear is not consent to work the shift.
+                log.add("Outreach Agent",
+                        f"{person.name}: unrecognized reply {reply!r} — "
+                        "treating it as a timeout.")
+                reply = "timeout"
+            else:
+                log.add("Outreach Agent", f"{person.name}: {reply}.")
             if reply == "accept":
                 return person  # never double-book: stop here
         return None

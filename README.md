@@ -12,7 +12,8 @@ The core rule comes from running a real caregiver operation: **closest person wh
 ## Run it
 
 - Demo (3 scenarios): `python3 shift_coverage.py`
-- Tests (6 checks): `python3 test_shift_coverage.py`
+- Tests (17 checks): `python3 test_shift_coverage.py`
+- Rule-compliance sweep (500 random rosters): `python3 eval_sweep.py`
 
 Plain Python, no dependencies.
 
